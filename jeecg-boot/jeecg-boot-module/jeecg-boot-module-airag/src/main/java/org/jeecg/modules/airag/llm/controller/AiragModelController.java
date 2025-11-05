@@ -96,6 +96,22 @@ public class AiragModelController extends JeecgController<AiragModel, IAiragMode
     @RequestMapping(value = "/edit", method = {RequestMethod.PUT, RequestMethod.POST})
     @RequiresPermissions("airag:model:edit")
     public Result<String> edit(@RequestBody AiragModel airagModel) {
+        // 验证模型有效性
+        try {
+            if(LLMConsts.MODEL_TYPE_LLM.equals(airagModel.getModelType())){
+                aiChatHandler.completions(airagModel, Collections.singletonList(UserMessage.from("To test whether it can be successfully called, simply return success")), null);
+            }else{
+                AiModelOptions aiModelOptions = EmbeddingHandler.buildModelOptions(airagModel);
+                EmbeddingModel embeddingModel = AiModelFactory.createEmbeddingModel(aiModelOptions);
+                embeddingModel.embed("test text");
+            }
+            // 验证成功，保持激活状态
+            airagModel.setActivateFlag(1);
+        } catch (Exception e) {
+            log.error("验证模型有效性失败", e);
+            // 验证失败，设置为未激活
+            airagModel.setActivateFlag(0);
+        }
         airagModelService.updateById(airagModel);
         return Result.OK("编辑成功!");
     }

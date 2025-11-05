@@ -73,7 +73,7 @@ public class AiragAppServiceImpl extends ServiceImpl<AiragAppMapper, AiragApp> i
             // ai聊天响应逻辑
             tokenStream.onPartialResponse((String resMessage) -> {
                         // 兼容推理模型
-                        if ("<think>".equals(resMessage)) {
+                        if ("</think>".equals(resMessage)) {
                             isThinking.set(true);
                             resMessage = "> ";
                         }
@@ -86,17 +86,26 @@ public class AiragAppServiceImpl extends ServiceImpl<AiragAppMapper, AiragApp> i
                                 resMessage = "\n> ";
                             }
                         }
-                        EventData eventData = new EventData(requestId, null, EventData.EVENT_MESSAGE);
-                        EventMessageData messageEventData = EventMessageData.builder()
-                                .message(resMessage)
-                                .build();
-                        eventData.setData(messageEventData);
-                        try {
-                            String eventStr = JSONObject.toJSONString(eventData);
-                            log.debug("[AI应用]接收LLM返回消息:{}", eventStr);
-                            emitter.send(SseEmitter.event().data(eventStr));
-                        } catch (IOException e) {
-                            throw new RuntimeException(e);
+                        
+                        // 将消息按行分割，逐行发送给前端
+                        if (resMessage != null && !resMessage.isEmpty()) {
+                            // 使用正则表达式分割换行符，兼容不同操作系统的换行格式
+                            String[] lines = resMessage.split("\\r?\\n");
+                            
+                            for (String line : lines) {
+                                EventData eventData = new EventData(requestId, null, EventData.EVENT_MESSAGE);
+                                EventMessageData messageEventData = EventMessageData.builder()
+                                        .message(line)
+                                        .build();
+                                eventData.setData(messageEventData);
+                                try {
+                                    String eventStr = JSONObject.toJSONString(eventData);
+                                    log.debug("[AI应用]接收LLM返回消息:{}", eventStr);
+                                    emitter.send(SseEmitter.event().data(eventStr));
+                                } catch (IOException e) {
+                                    throw new RuntimeException(e);
+                                }
+                            }
                         }
                     })
                     .onCompleteResponse((responseMessage) -> {

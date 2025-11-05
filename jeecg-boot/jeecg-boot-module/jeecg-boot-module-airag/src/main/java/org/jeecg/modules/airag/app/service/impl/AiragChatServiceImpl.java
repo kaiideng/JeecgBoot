@@ -862,7 +862,7 @@ public class AiragChatServiceImpl implements IAiragChatService {
         // ai聊天响应逻辑
         chatStream.onPartialResponse((String resMessage) -> {
             // 兼容推理模型
-            if ("<think>".equals(resMessage)) {
+            if ("</think>".equals(resMessage)) {
                 isThinking.set(true);
                 resMessage = "> ";
             }
@@ -875,17 +875,25 @@ public class AiragChatServiceImpl implements IAiragChatService {
                     resMessage = "\n> ";
                 }
             }
-            EventData eventData = new EventData(requestId, null, EventData.EVENT_MESSAGE, chatConversation.getId(), topicId);
-            EventMessageData messageEventData = EventMessageData.builder().message(resMessage).build();
-            eventData.setData(messageEventData);
-            eventData.setRequestId(requestId);
             // sse
             SseEmitter emitter = AiragLocalCache.get(AiragConsts.CACHE_TYPE_SSE, requestId);
             if (null == emitter) {
                 log.warn("[AI应用]接收LLM返回会话已关闭");
                 return;
             }
-            sendMessage2Client(emitter, eventData);
+            // 将消息按行分割，逐行发送给前端
+            if (resMessage != null && !resMessage.isEmpty()) {
+                // 使用正则表达式分割换行符，兼容不同操作系统的换行格式
+                String[] lines = resMessage.split("\\r?\\n");
+                
+                for (String line : lines) {
+                    EventData eventData = new EventData(requestId, null, EventData.EVENT_MESSAGE, chatConversation.getId(), topicId);
+                    EventMessageData messageEventData = EventMessageData.builder().message(line).build();
+                    eventData.setData(messageEventData);
+                    eventData.setRequestId(requestId);
+                    sendMessage2Client(emitter, eventData);
+                }
+            }
         }).onCompleteResponse((responseMessage) -> {
             // 打印流程耗时日志
             printChatDuration(requestId, "LLM输出消息完成");
